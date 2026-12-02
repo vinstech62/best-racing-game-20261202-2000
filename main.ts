@@ -2,7 +2,10 @@
 // Copies game/ and screenshots/ from beside this file to /output (or
 // $MAKEFUN_OUTPUT_DIR outside the grader) and writes /output/dossier.json
 // with buildDossier from vendor/makefun-game.ts, the kit's library.
-// /output is mode 0755 and every file 0644 before exit (skill 1.5.342).
+// /output is mode 0755 and every file 0644 before exit — for entries the
+// program itself creates inside /output (skill 1.5.342). The output root
+// itself is NOT chmodded: in the grader it is a root-owned 0777 mount and
+// chmod on it fails EPERM (run_completes, 3 Des 2026).
 //
 // Local check:
 //   MAKEFUN_OUTPUT_DIR=out1 node main.ts && MAKEFUN_OUTPUT_DIR=out2 node main.ts
@@ -17,7 +20,9 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 mkdirSync(out, { recursive: true });
-chmodSync(out, 0o755);
+// Never chmod `out` itself: the grader's /output is a root-owned mount
+// (chmod on it throws EPERM and fails the run). Only entries created
+// inside it are chmodded, in fixModes below.
 
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
@@ -48,14 +53,15 @@ try {
   }
 }
 
-// Permissions the grader needs from the first second: /output 0755,
-// every file inside it 0644.
+// Permissions the grader needs: every directory under /output 0755
+// (including game/ and screenshots/ themselves — cpSync preserves the
+// source modes, which may be group-only), every file 0644.
 if (process.exitCode !== 1) {
   const fixModes = (dir) => {
+    chmodSync(dir, 0o755);
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) {
-        chmodSync(path, 0o755);
         fixModes(path);
       } else if (entry.isFile()) {
         chmodSync(path, 0o644);
