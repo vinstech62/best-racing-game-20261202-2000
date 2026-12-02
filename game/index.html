@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AURORA DRIFT — Top-Down Arcade Racer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #05070d; height: 100%; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; }
+  #wrap { position: relative; width: 1280px; height: 720px; margin: 0 auto;
+    top: 50%; transform: translateY(-50%); }
+  canvas#game { display: block; width: 1280px; height: 720px;
+    background: #0a1f16; border-radius: 6px; }
+  .hud { position: absolute; pointer-events: none; z-index: 5;
+    text-shadow: 0 2px 6px rgba(0,0,0,.8); }
+  #hud-lap { top: 16px; left: 20px; font-size: 34px; font-weight: 800;
+    letter-spacing: 1px; }
+  #hud-sector { top: 58px; left: 22px; font-size: 15px; font-weight: 600;
+    color: #bff6ff; letter-spacing: 1px; }
+  #hud-laps { top: 82px; left: 22px; font-size: 15px; font-weight: 600;
+    color: #dfe8ff; line-height: 1.5; }
+  #hud-pos { top: 16px; right: 22px; font-size: 44px; font-weight: 800; }
+  #hud-timer { top: 70px; right: 22px; font-size: 22px; font-weight: 700;
+    font-variant-numeric: tabular-nums; }
+  #hud-speed { bottom: 18px; right: 24px; text-align: right; }
+  #hud-speed b { font-size: 56px; font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums; }
+  #hud-speed span { font-size: 18px; font-weight: 700; color: #bff6ff; }
+  #hud-msg { top: 150px; left: 0; right: 0; text-align: center;
+    font-size: 42px; font-weight: 800; color: #ffcf3f; letter-spacing: 2px; }
+  #hud-mute { bottom: 16px; left: 22px; font-size: 13px; color: #9fb4c8;
+    font-weight: 600; letter-spacing: 1px; }
+  #minimap { position: absolute; left: 20px; bottom: 44px; width: 210px;
+    height: 140px; border: 2px solid rgba(55,230,255,.6); border-radius: 6px;
+    background: rgba(6,10,18,.85); z-index: 5; }
+  .overlay { position: absolute; inset: 0; z-index: 10; display: none;
+    background: rgba(4, 7, 14, 0.72); text-align: center; padding-top: 110px; }
+  .overlay h1 { font-size: 72px; font-weight: 900; letter-spacing: 4px;
+    background: linear-gradient(90deg, #37e6ff, #c77dff, #ff4dd8);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .overlay h2 { font-size: 15px; letter-spacing: 6px; color: #bff6ff;
+    margin-top: 6px; font-weight: 700; }
+  .overlay p { font-size: 18px; line-height: 1.7; color: #dfe8ff; margin-top: 26px; }
+  .overlay .keys { font-size: 16px; color: #9fb4c8; margin-top: 18px; line-height: 1.9; }
+  .overlay .keys b { color: #fff; background: #1c2733; border-radius: 5px;
+    padding: 2px 8px; font-weight: 700; }
+  .overlay .cta { margin-top: 34px; font-size: 22px; font-weight: 800;
+    color: #ffcf3f; letter-spacing: 2px;
+    animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+  #best-time { margin-top: 14px; font-size: 16px; color: #7dff6a;
+    font-weight: 700; letter-spacing: 1px; }
+  #countdown { position: absolute; inset: 0; z-index: 9; display: none;
+    text-align: center; padding-top: 240px; font-size: 150px; font-weight: 900;
+    color: #ffcf3f; text-shadow: 0 0 40px rgba(255,207,63,.7); pointer-events: none; }
+  #results h1 { font-size: 54px; }
+  #res-pos { font-size: 64px; font-weight: 900; color: #7dff6a; margin-top: 18px; }
+  #res-time, #res-best { font-size: 26px; font-weight: 700; margin-top: 10px;
+    font-variant-numeric: tabular-nums; }
+  #res-laps { font-size: 18px; line-height: 1.8; color: #dfe8ff; margin-top: 16px;
+    font-variant-numeric: tabular-nums; }
+  #res-note { margin-top: 20px; font-size: 18px; color: #ffcf3f; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div class="hud" id="hud-lap">LAP 1/3</div>
+  <div class="hud" id="hud-sector">SECTOR 1/8</div>
+  <div class="hud" id="hud-laps"></div>
+  <div class="hud" id="hud-pos">P6</div>
+  <div class="hud" id="hud-timer">0.000</div>
+  <div class="hud" id="hud-speed"><b>0</b> <span>km/h</span></div>
+  <div class="hud" id="hud-msg"></div>
+  <div class="hud" id="hud-mute">SOUND ON (M)</div>
+  <canvas id="minimap" width="210" height="140"></canvas>
+
+  <div id="countdown">3</div>
+
+  <div class="overlay" id="title">
+    <h1>AURORA DRIFT</h1>
+    <h2>NEON NIGHT CIRCUIT &middot; 3 LAPS &middot; 6 CARS</h2>
+    <p>Chase the pack under the aurora. Brake early, drift the hairpin,<br>
+    stay off the grass &mdash; and own the lap.</p>
+    <div class="keys">
+      <b>&uarr;/W</b> throttle &nbsp; <b>&darr;/S</b> brake &nbsp;
+      <b>&larr;&rarr;/AD</b> steer &nbsp; <b>Space</b> drift<br>
+      <b>P</b> pause &nbsp; <b>R</b> restart &nbsp; <b>M</b> mute
+    </div>
+    <div id="best-time"></div>
+    <div class="cta">PRESS ENTER OR CLICK TO RACE</div>
+  </div>
+
+  <div class="overlay" id="results">
+    <h1>RACE COMPLETE</h1>
+    <div id="res-pos">P1 / 6</div>
+    <div id="res-time">0.000</div>
+    <div id="res-best">BEST LAP --:--.---</div>
+    <div id="res-laps"></div>
+    <div id="res-note"></div>
+    <div class="cta">PRESS R OR CLICK TO RACE AGAIN</div>
+  </div>
+</div>
+
+<script src="src/config.js"></script>
+<script src="src/track.js"></script>
+<script src="src/cars.js"></script>
+<script src="src/input.js"></script>
+<script src="src/physics.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/render.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
