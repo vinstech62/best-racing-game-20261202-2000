@@ -27,7 +27,7 @@ var AD_CONFIG = (function () {
     offTrackMax: 175,
     drag: 0.55,          // per-second velocity damping on tarmac
     offTrackDrag: 2.4,   // per-second damping on grass/gravel
-    steerRate: 2.9,      // rad/s at full lock, scaled by speed
+    steerRate: 3.6,      // rad/s at full lock, scaled by speed
     driftSteerBoost: 1.55,
     driftGrip: 0.35,     // how much velocity follows heading while drifting
     grip: 0.92,          // normal lateral grip (velocity aligns to heading)
@@ -35,8 +35,8 @@ var AD_CONFIG = (function () {
     wallBounce: 0.45,    // speed kept after a wall scrape
 
     // AI
-    aiLookahead: 150,
-    aiBaseSpeed: 470,
+    aiLookahead: 210,
+    aiBaseSpeed: 380,
 
     // Display
     kmhFactor: 0.62,     // px/s -> km/h shown on the HUD

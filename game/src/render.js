@@ -125,11 +125,11 @@ var AD_RENDER = (function () {
 
   function drawSkids() {
     ctx.save();
-    ctx.strokeStyle = 'rgba(10, 10, 14, 0.55)';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(10, 10, 14, 0.7)';
+    ctx.lineWidth = 6;
     ctx.lineCap = 'round';
     skids.forEach(function (s) {
-      ctx.globalAlpha = s.life * 0.55;
+      ctx.globalAlpha = s.life * 0.7;
       ctx.beginPath();
       ctx.moveTo(s.x - Math.cos(s.angle) * 9, s.y - Math.sin(s.angle) * 9);
       ctx.lineTo(s.x + Math.cos(s.angle) * 9, s.y + Math.sin(s.angle) * 9);

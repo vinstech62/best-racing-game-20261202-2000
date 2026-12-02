@@ -16,11 +16,15 @@ var AD_PHYSICS = (function () {
     var ev = { scraped: false, offTrack: false, drift: false };
 
     // --- steering: sharper at low speed, calmer at full speed ---
+    // NOTE: steering only inverts when clearly reversing (speed < -30).
+    // Inverting on the noisy sign of a near-zero speed flips the steering
+    // every frame and traps the car facing the wall forever.
     var speedAbs = Math.abs(car.speed);
-    var steerAuthority = Math.max(0.35, 1 - speedAbs / (CFG.maxSpeed * 1.35));
+    var reversing = car.speed < -30;
+    var steerAuthority = Math.max(0.55, 1 - speedAbs / (CFG.maxSpeed * 1.35));
     var steerRate = CFG.steerRate * steerAuthority *
       (car.drifting ? CFG.driftSteerBoost : 1);
-    car.angle += ctrl.steer * steerRate * dt * (car.speed < 0 ? -1 : 1);
+    car.angle += ctrl.steer * steerRate * dt * (reversing ? -1 : 1);
 
     // --- longitudinal: throttle / brake / reverse ---
     if (ctrl.throttle) car.speed += CFG.accel * dt;
@@ -31,7 +35,7 @@ var AD_PHYSICS = (function () {
     if (!ctrl.throttle && !ctrl.brake) car.speed -= car.speed * 0.35 * dt;
 
     // --- drift: hold Space while turning at speed ---
-    var wantDrift = ctrl.drift && speedAbs > 190 && Math.abs(ctrl.steer) > 0.25;
+    var wantDrift = ctrl.drift && speedAbs > 120 && Math.abs(ctrl.steer) > 0.25;
     if (wantDrift && !car.drifting) { car.drifting = true; car.driftTime = 0; }
     if (car.drifting) {
       car.driftTime += dt;
@@ -89,23 +93,30 @@ var AD_PHYSICS = (function () {
         car.vx -= s.nx * side * into * (1 + CFG.wallBounce);
         car.vy -= s.ny * side * into * (1 + CFG.wallBounce);
       }
-      car.speed *= 0.97;
       if (speedAbs > 120 && car.scrapeT <= 0) {
         ev.scraped = true;
         car.scrapeT = 0.25;
+        // One speed cut per scrape event — never per frame, or a car
+        // sliding along a wall bleeds to a crawl in under a second.
+        // (car.speed is rebuilt from vx/vy below, so the cut lives in the
+        // velocity: shave the tangential component a little too.)
+        car.vx *= 0.94; car.vy *= 0.94;
         if (fx) fx.sparks(car.x + s.nx * side * -18, car.y + s.ny * side * -18);
       }
     }
     if (car.scrapeT > 0) car.scrapeT -= dt;
 
-    // --- progress along the track (unwrapped, clamped per-frame jump) ---
-    var delta = near.index - car._prevSample;
-    if (car._prevSample === undefined) delta = 0;
-    if (delta > TRK.total / 2) delta -= TRK.total;
-    if (delta < -TRK.total / 2) delta += TRK.total;
-    if (delta > 24) delta = 24;
-    if (delta < -24) delta = -24;
-    car.progress += delta;
+    // --- progress along the track (unwrapped) ---
+    // Project the car's actual movement onto the centerline tangent:
+    // counting nearest-sample jumps lets progress run ahead of the car
+    // whenever the lookup favours a sample further along the track
+    // (cutting a corner), which once "completed" a lap in 16 s on an
+    // 11 200 px circuit. Movement projection cannot jump.
+    var pdx = car.x - (car._px === undefined ? car.x : car._px);
+    var pdy = car.y - (car._py === undefined ? car.y : car._py);
+    var sT = TRK.samples[near.index];
+    car.progress += (pdx * sT.tx + pdy * sT.ty) / TRK.spacing;
+    car._px = car.x; car._py = car.y;
     car._prevSample = near.index;
 
     car.speed = Math.hypot(car.vx, car.vy) *

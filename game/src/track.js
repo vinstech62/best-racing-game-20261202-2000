@@ -35,19 +35,38 @@ var AD_TRACK = (function () {
   }
   var total = samples.length;
 
-  // Tangents, normals, curvature from neighbours.
+  // Tangents and normals from neighbours.
   for (var j = 0; j < total; j++) {
     var a = samples[(j - 1 + total) % total], b = samples[(j + 1) % total],
         c = samples[j];
     var dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
     c.tx = dx / len; c.ty = dy / len;
     c.nx = -c.ty; c.ny = c.tx;
-    var a2 = samples[(j - 2 + total) % total], b2 = samples[(j + 2) % total];
-    var ddx = b2.x - 2 * c.x + a2.x, ddy = b2.y - 2 * c.y + a2.y;
-    c.curve = Math.hypot(ddx, ddy);
   }
 
-  // World bounds (for the minimap + background).
+  // Average centerline spacing between samples (for AI lookahead math).
+  var trackLen = 0;
+  for (var li = 0; li < total; li++) {
+    var sA = samples[li], sB = samples[(li + 1) % total];
+    trackLen += Math.hypot(sB.x - sA.x, sB.y - sA.y);
+  }
+  var spacing = trackLen / total;
+
+  // Smooth curvature, second pass (needs all tangents set first):
+  // heading change over a ±6-sample window divided by the arc length.
+  // The raw second difference spikes at isolated samples (the AI's
+  // braking scan samples every other one and can miss the spike
+  // entirely), while the windowed value reads the hairpin as tight
+  // along its whole length. c.curve = 1/R (per px).
+  for (var k = 0; k < total; k++) {
+    var tA = samples[(k - 6 + total) % total], tB = samples[(k + 6) % total];
+    var hA = Math.atan2(tA.ty, tA.tx), hB = Math.atan2(tB.ty, tB.tx);
+    var dH = hB - hA;
+    while (dH > Math.PI) dH -= Math.PI * 2;
+    while (dH < -Math.PI) dH += Math.PI * 2;
+    samples[k].curve = Math.abs(dH) / (12 * spacing);
+  }
+
   var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   samples.forEach(function (s) {
     if (s.x < minX) minX = s.x; if (s.x > maxX) maxX = s.x;
@@ -58,13 +77,23 @@ var AD_TRACK = (function () {
     w: (maxX - minX) + 440, h: (maxY - minY) + 440
   };
 
-  // Nearest centerline sample to (x, y). Brute force: ~416 samples, cheap.
+  // Nearest centerline sample to (x, y). With a hint (the car's last
+  // sample) the search stays LOCAL (a few samples either side): the
+  // hairpin folds back on itself, so a whole-track search flips to the
+  // wrong leg — and even a wide window lets the nearest sample jump
+  // ahead when the car cuts a corner, which drags the AI lookahead
+  // around the bend and feeds a cut-inside spiral. The car moves
+  // under one sample per frame, so a tight window cannot lose it.
   function nearest(x, y, hint) {
     var best = hint || 0, bestD = Infinity;
-    for (var i = 0; i < total; i++) {
-      var dx = samples[i].x - x, dy = samples[i].y - y;
+    var lo, hi;
+    if (hint === undefined || hint === null) { lo = 0; hi = total; }
+    else { lo = hint - 8; hi = hint + 12; }
+    for (var i = lo; i < hi; i++) {
+      var idx = ((i % total) + total) % total;
+      var dx = samples[idx].x - x, dy = samples[idx].y - y;
       var d = dx * dx + dy * dy;
-      if (d < bestD) { bestD = d; best = i; }
+      if (d < bestD) { bestD = d; best = idx; }
     }
     return { index: best, dist: Math.sqrt(bestD), signed: 0 };
   }
@@ -230,13 +259,13 @@ var AD_TRACK = (function () {
     ctx.fillStyle = 'rgba(8, 12, 20, 0.85)';
     ctx.strokeStyle = '#37e6ff';
     ctx.lineWidth = 2;
+    ctx.font = 'bold 20px system-ui, sans-serif';
     var w = ctx.measureText(label).width + 36;
     ctx.beginPath();
     ctx.roundRect(-w / 2, -20, w, 40, 8);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#bff6ff';
-    ctx.font = 'bold 20px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, 0, 1);
@@ -245,6 +274,7 @@ var AD_TRACK = (function () {
 
   return {
     samples: samples, total: total, bounds: bounds, gates: gates, start: start,
-    nearest: nearest, lateral: lateral
+    spacing: spacing,
+    nearest: nearest, lateral: lateral, draw: draw
   };
 })();
